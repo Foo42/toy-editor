@@ -1,6 +1,7 @@
 use color_eyre::eyre::Result;
 use crossterm::event::{self, Event};
 use ratatui::text::Text;
+use ratatui::widgets::{Block, Borders, Paragraph};
 use ratatui::{DefaultTerminal, Frame};
 
 use std::io::Error as IOError;
@@ -40,6 +41,9 @@ fn run(file: OpenFile, mut terminal: DefaultTerminal) -> Result<()> {
 }
 
 fn render(file: &OpenFile, frame: &mut Frame) {
-    let filetext = Text::raw(&file.content);
-    frame.render_widget(filetext, frame.area());
+    let file_text = Paragraph::new(file.content.to_string());
+    let file_path = file.path.to_str().unwrap_or("?");
+    let block = Block::new().borders(Borders::all()).title(file_path);
+
+    frame.render_widget(file_text.block(block), frame.area());
 }
