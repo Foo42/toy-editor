@@ -1,5 +1,5 @@
 use color_eyre::eyre::Result;
-use crossterm::event::{self, Event};
+use crossterm::event::{self, Event, KeyCode, KeyEvent};
 use ratatui::style::Style;
 use ratatui::text::Text;
 use ratatui::widgets::{Block, Borders, Paragraph, Widget};
@@ -28,16 +28,25 @@ impl OpenFile {
     }
 }
 
+#[derive(Clone, Copy)]
 struct CursorPos {
     line_no: usize,
     col_no: usize,
+}
+impl CursorPos {
+    pub fn new() -> Self {
+        CursorPos {
+            line_no: 1,
+            col_no: 1,
+        }
+    }
 }
 
 struct FileView<'file> {
     file: &'file OpenFile,
     cursor_pos: CursorPos,
 }
-impl<'a> Widget for FileView<'a> {
+impl<'a> Widget for &FileView<'a> {
     fn render(self, area: ratatui::prelude::Rect, buf: &mut ratatui::prelude::Buffer) {
         let max_line_length = area.width as usize;
         let lines_to_render = &self.file.lines[self.cursor_pos.line_no - 1..]
@@ -51,10 +60,25 @@ impl<'a> Widget for FileView<'a> {
 
 struct AppState {
     open_file: OpenFile,
+    cusor_pos: CursorPos,
 }
 impl AppState {
     fn new(open_file: OpenFile) -> AppState {
-        AppState { open_file }
+        AppState {
+            open_file,
+            cusor_pos: CursorPos::new(),
+        }
+    }
+    fn cursor_down(&mut self) {
+        let max = self.open_file.lines.len();
+        if self.cusor_pos.line_no < max {
+            self.cusor_pos.line_no += 1;
+        }
+    }
+    fn cursor_up(&mut self) {
+        if self.cusor_pos.line_no > 1 {
+            self.cusor_pos.line_no -= 1;
+        }
     }
 }
 
@@ -71,11 +95,20 @@ fn main() -> Result<()> {
     result
 }
 
-fn run(app_state: AppState, mut terminal: DefaultTerminal) -> Result<()> {
+fn run(mut app_state: AppState, mut terminal: DefaultTerminal) -> Result<()> {
     loop {
         terminal.draw(|frame: &mut Frame| render(&app_state, frame))?;
-        if matches!(event::read()?, Event::Key(_)) {
-            break Ok(());
+        match event::read()? {
+            Event::Key(KeyEvent {
+                code: KeyCode::Char(ch),
+                ..
+            }) => match ch {
+                'q' => break Ok(()),
+                'j' => app_state.cursor_down(),
+                'k' => app_state.cursor_up(),
+                _ => {}
+            },
+            _ => {}
         }
     }
 }
@@ -93,11 +126,7 @@ fn render(app_state: &AppState, frame: &mut Frame) {
 
     let file_view = FileView {
         file: file,
-        cursor_pos: CursorPos {
-            line_no: 1,
-            col_no: 1,
-        },
+        cursor_pos: app_state.cusor_pos,
     };
-    frame.render_widget(file_view, block.inner(frame.area()));
-    // frame.render_widget(file_text.block(block), frame.area());
+    frame.render_widget(&file_view, block.inner(frame.area()));
 }
